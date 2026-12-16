@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {monthWeeks,installMonthDrag} from '../src/monthly-calendar.js';
+import {monthWeeks,scheduleLanes,installMonthDrag} from '../src/monthly-calendar.js';
 const task={id:'t',title:'검토',start:'2026-10-16',due:'2026-10-17',projectId:'p',status:'검토 요청',visibility:'shared',collaborators:['sy'],assignee:'jh'};
 test('month strips use Sunday first, cover leap days and show every overlapping interval',()=>{
  const weeks=monthWeeks('2026-10',[task,{...task,id:'u',start:'',due:''},{...task,id:'long',start:'2026-09-25',due:'2026-11-03'}]);
@@ -49,4 +49,19 @@ test('monthly strips keep completed work below active and paused work without ch
  const input=[{...task,id:'pause',title:'가',priority:'높음'}, {...task,id:'normal',title:'나',status:'진행 중',priority:'보통'},{...task,id:'high',title:'하',status:'완료',priority:'높음'},{...task,id:'low',title:'다',status:'예정',priority:'낮음'}];
  const before=structuredClone(input),weeks=monthWeeks('2026-10',input);
  assert.deepEqual(weeks.find(w=>w.start==='2026-10-11').tasks.map(t=>t.id),['normal','low','pause','high']);assert.deepEqual(input,before);
+});
+const week={start:'2026-12-06',end:'2026-12-12'},bar=(id,from,to=from,status='완료')=>({id,status,start:'2026-12-'+from,due:'2026-12-'+to});
+test('bars on different days share a row; overlapping days never do',()=>{
+ const bars=[bar('brochure','06','11','예정'),bar('vegan','01','18','진행 중'),bar('label','10'),bar('fba','06','07'),bar('gung','11'),bar('quote','07'),bar('kyc','09'),bar('listing','07'),bar('cover','10','11'),bar('export','08'),bar('ci','10'),bar('submit','09'),bar('cdri','11'),bar('cscp','07'),bar('company','07'),bar('play','07','11'),bar('landing','11'),bar('visit','11')];
+ const lanes=scheduleLanes(bars,week),days=b=>[Math.max(6,Number(b.start.slice(8))),Math.min(12,Number(b.due.slice(8)))];
+ assert.deepEqual(lanes.flat().map(b=>b.id).sort(),bars.map(b=>b.id).sort());
+ for(const lane of lanes)for(let i=1;i<lane.length;i++)assert.ok(days(lane[i-1])[1]<days(lane[i])[0],lane.map(b=>b.id).join());
+ const busiest=Math.max(...[6,7,8,9,10,11,12].map(d=>bars.filter(b=>days(b)[0]<=d&&days(b)[1]>=d).length));
+ assert.equal(lanes.length,busiest);assert.equal(bars.length,18);assert.equal(lanes.length,8);
+ assert.deepEqual(lanes.slice(0,2).map(l=>l[0].id),['vegan','brochure']);
+});
+test('active work stays above completed work, and completed work fills the gaps beside it',()=>{
+ const lanes=scheduleLanes([bar('done-long','06','12'),bar('done-day','12'),bar('active-day','09','09','진행 중'),bar('active-long','07','10','예정')],week);
+ assert.deepEqual(lanes.map(l=>l.map(b=>b.id)),[['active-long','done-day'],['active-day'],['done-long']]);
+ assert.deepEqual(scheduleLanes([],week),[]);assert.deepEqual(scheduleLanes([bar('outside','20')],week),[]);
 });

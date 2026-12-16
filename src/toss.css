@@ -1152,3 +1152,12 @@ dialog.task-editor { width:min(720px,calc(100vw - 24px)); border-radius:16px; }
 /* Drag across empty days of the month board to pick a new task's date range. */
 .month-week .schedule-rows,.month-week .week-days{user-select:none;-webkit-user-select:none}
 .month-week .timeline-date.range-selected{background:#dbeafe;color:#1b64da;box-shadow:inset 0 -2px #3182f6}
+
+/* Month board: bars on different days share a row, so every bar is the same height. */
+.month-week .schedule-row,.month-week .schedule-row:has(.bar-span-1){min-height:54px;align-items:start}
+.month-week .schedule-bar{grid-row:1;height:48px}
+.work-calendar .month-week .schedule-bar,.work-calendar .month-week .bar-body{cursor:grab}
+.viewer-mode .month-week .schedule-bar,.viewer-mode .month-week .bar-body{cursor:pointer}
+.month-drag-ghost.schedule-bar{height:48px;overflow:visible;cursor:grabbing}
+.month-drag-ghost[data-dates]:not([data-dates=""])::after{content:attr(data-dates);position:absolute;left:0;bottom:calc(100% + 4px);padding:2px 8px;border-radius:6px;background:#1b64da;color:#fff;font-size:12px;font-weight:600;line-height:18px;white-space:nowrap}
+.month-drag-ghost .bar-handle{display:none}.month-drag-ghost .bar-body{padding:0 10px}
