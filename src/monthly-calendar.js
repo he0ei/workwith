@@ -1,6 +1,7 @@
 import {overlapsSchedule} from './task-schedules.js';
 import {shiftDay,weekRange,calendarOrder} from './weekly-calendar.js';
-import {adjustSchedule,daysBetween,scheduleReason} from './schedule-bars.js';
+import {adjustSchedule,barPosition,daysBetween,scheduleReason} from './schedule-bars.js';
+import {taskStatus} from './model.js';
 import {dropDate} from './unscheduled-drag.js';
 
 // Use whole Sunday–Saturday strips so intervals continue across week boundaries.
@@ -13,12 +14,27 @@ export function monthWeeks(month,tasks){
  return weeks;
 }
 
+// Like a calendar, bars share a row unless their days overlap. A multi-day bar keeps
+// one row across its days; completed work is placed last, in the gaps that remain.
+export function scheduleLanes(bars,range){
+ const lanes=[],done=b=>Number(taskStatus(b.bar.status)==='완료');
+ const placed=bars.map((bar,order)=>({bar,order,...barPosition(bar,range)})).filter(b=>b.span)
+  .sort((a,b)=>done(a)-done(b)||Number(b.span>1)-Number(a.span>1)||a.first-b.first||b.span-a.span||a.order-b.order);
+ for(const b of placed){
+  const free=lane=>lane.every(x=>b.first+b.span<=x.first||x.first+x.span<=b.first);
+  let lane=lanes.find(free);if(!lane)lanes.push(lane=[]);lane.push(b);
+ }
+ return lanes.map(lane=>lane.sort((a,b)=>a.first-b.first).map(b=>b.bar));
+}
+
 // A month drag uses the date under the pointer, rather than horizontal distance,
 // allowing the same record to move or resize across rows without losing duration.
 export function installMonthDrag(root,{capture,save,error,canStart,announce}){
- let active=null,hover=null,ghost=null,suppress=null,pending=false;
+ let active=null,ghost=null,suppress=null,pending=false;
  const destination=e=>{const board=root.elementFromPoint?.(e.clientX,e.clientY)?.closest('[data-month-week]');return {board,date:board?dropDate(board,e.clientX):''};};
- function clear(){const a=active;active=null;ghost?.remove();ghost=null;hover?.classList.remove('plan-drop-target');hover=null;a?.bar.classList.remove('planning-dragging');if(a?.bar.hasPointerCapture?.(a.pointerId))a.bar.releasePointerCapture(a.pointerId);announce('');}
+ const mark=next=>{const start=next&&(next.start||next.due),due=next&&(next.due||next.start);for(const h of root.querySelectorAll?.('[data-month-week] [data-plan-date]')||[])h.classList.toggle('plan-drop-target',Boolean(next)&&h.dataset.planDate>=start&&h.dataset.planDate<=due);};
+ const label=next=>{const day=d=>`${Number(d.slice(5,7))}/${Number(d.slice(8))}`,start=next.start||next.due,due=next.due||next.start;return start===due?day(start):day(start)+' ~ '+day(due);};
+ function clear(){const a=active;active=null;ghost?.remove();ghost=null;mark(null);a?.bar.classList.remove('planning-dragging');if(a?.bar.hasPointerCapture?.(a.pointerId))a.bar.releasePointerCapture(a.pointerId);announce('');}
  const cancel=()=>{if(active?.moved)suppress={id:active.snapshot.task.id,until:Date.now()+600};clear();};
  async function apply(snapshot,next,mode,bar){
   if(next.start===snapshot.task.start&&next.due===snapshot.task.due)return;
@@ -37,10 +53,11 @@ export function installMonthDrag(root,{capture,save,error,canStart,announce}){
   a.bar.classList.add('planning-dragging');
   if(!ghost&&root.body&&a.bar.cloneNode){ghost=a.bar.cloneNode(true);ghost.removeAttribute('data-schedule-bar');ghost.removeAttribute('data-action');ghost.classList.add('month-drag-ghost');ghost.inert=true;ghost.setAttribute('aria-hidden','true');root.body.append(ghost);}
   if(ghost)ghost.style.transform=`translate3d(${e.clientX+14}px,${e.clientY+14}px,0)`;
-  if(e.cancelable)e.preventDefault();hover?.classList.remove('plan-drop-target');hover=null;
-  const {board,date}=destination(e);a.next=date?adjustSchedule(a.snapshot.task,a.mode,daysBetween(a.anchor,date)):null;
+  if(e.cancelable)e.preventDefault();
+  const {date}=destination(e);a.next=date?adjustSchedule(a.snapshot.task,a.mode,daysBetween(a.anchor,date)):null;
+  mark(a.next);if(ghost)ghost.dataset.dates=a.next?label(a.next):'';
   if(!a.next){announce('원하는 날짜에 놓아 주세요.');return;}
-  hover=board.querySelector('[data-plan-date="'+date+'"]');hover?.classList.add('plan-drop-target');announce(`${a.next.start||a.next.due} ~ ${a.next.due||a.next.start} · 놓으면 저장`);
+  announce(`${a.next.start||a.next.due} ~ ${a.next.due||a.next.start} · 놓으면 저장`);
  });
  root.addEventListener('pointerup',async e=>{
   const a=active;if(!a||a.pointerId!==e.pointerId)return;

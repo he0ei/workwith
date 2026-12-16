@@ -330,17 +330,28 @@ test('shared UI uses authenticated API, preserves editing and never stores busin
   const repeated=await pg.repository.load(),followup=repeated.state.minutes.find(m=>m.title==='후속 전달 기록');assert.equal(repeated.state.tasks.length,after.state.tasks.length);assert.deepEqual(followup.taskIds,[task.id]);assert.equal(followup.body,body);
   await click('data-action','task',task.id);assert.match(nodes.get('#editor').innerHTML,/minute-summary/);assert.match(nodes.get('#editor').innerHTML,/minute-date/);assert.match(nodes.get('#editor').innerHTML,/후속 전달 기록/);await click('data-action','close');
  });
- await t.test('viewer pointer and keyboard movement plus edit-mode touch scrolling never write a schedule',async()=>{
+ await t.test('view-mode keyboard movement and any touch or pen scrolling never write a schedule',async()=>{
   await click('data-action','close');await click('data-nav','calendar');await click('data-action','calendar-view');
   const before=await pg.repository.load(),from=weekRange(today()).start,to=shiftDay(from,7),classes={add(){},remove(){}};
   const board={dataset:{weekTimeline:from,monthWeek:'true'},getBoundingClientRect:()=>({left:0,right:700,width:700}),querySelector:()=>null},destination={...board,dataset:{weekTimeline:to,monthWeek:'true'}};
   const bar={dataset:{scheduleBar:'weekly-this'},classList:classes,closest:s=>s==='[data-month-week]'?board:null},target={closest:s=>s==='[data-schedule-bar]'?bar:null};
   document.elementFromPoint=()=>({closest:s=>s==='[data-month-week]'?destination:null});
-  for(const [mode,pointerType]of [['calendar-view','mouse'],['calendar-edit','touch'],['calendar-edit','pen']]){
+  for(const [mode,pointerType]of [['calendar-view','touch'],['calendar-view','pen'],['calendar-edit','touch'],['calendar-edit','pen']]){
    await click('data-action',mode);await listeners.pointerdown({target,button:0,pointerType,pointerId:40,clientX:250,clientY:50});await listeners.pointermove({pointerId:40,pointerType,clientX:350,clientY:200,cancelable:true,preventDefault(){}});await listeners.pointerup({pointerId:40,pointerType,clientX:350,clientY:200});
   }
   await click('data-action','calendar-view');await listeners.keydown({key:'ArrowRight',target,preventDefault(){}});delete document.elementFromPoint;
   await click('data-action','mobile-week','next');await click('data-action','calendar-tab','month');await click('data-action','month-day','2026-11-01');assert.match(nodes.get('#app').innerHTML,/2026년 11월/);assert.match(nodes.get('#app').innerHTML,/11-01 업무/);assert.deepEqual((await pg.repository.load()).state,before.state);
+ });
+ await t.test('a mouse picks up a task and moves it to another day without entering edit mode',async()=>{
+  await click('data-nav','calendar');await click('data-action','calendar-view');await click('data-action','calendar-tab','month');
+  const before=await item('tasks','weekly-this'),from=weekRange(before.start).start,classes={add(){},remove(){}};
+  const board={dataset:{weekTimeline:from,monthWeek:'true'},getBoundingClientRect:()=>({left:0,right:700,width:700}),querySelector:()=>null};
+  const bar={dataset:{scheduleBar:before.id},classList:classes,closest:s=>s==='[data-month-week]'?board:null},target={closest:s=>s==='[data-schedule-bar]'?bar:null};
+  document.elementFromPoint=()=>({closest:s=>s==='[data-month-week]'?board:null});
+  const drag=async(a,b)=>{await listeners.pointerdown({target,button:0,pointerType:'mouse',pointerId:41,clientX:a,clientY:50});await listeners.pointermove({pointerId:41,pointerType:'mouse',clientX:b,clientY:50,cancelable:true,preventDefault(){}});await listeners.pointerup({pointerId:41,pointerType:'mouse',clientX:b,clientY:50});};
+  await drag(250,450);const after=await item('tasks',before.id);assert.equal(after.start,shiftDay(before.start,2));assert.equal(after.due,shiftDay(before.due,2));
+  assert.deepEqual({...after,start:before.start,due:before.due},before);assert.match(nodes.get('#app').innerHTML,/is-viewing/);
+  await drag(450,250);assert.deepEqual(await item('tasks',before.id),before);delete document.elementFromPoint;
  });
  await t.test('unscheduled weekly queue drop uses today and persists the same task with its original roles and content',async()=>{
   await click('data-action','close');await click('data-nav','calendar');await click('data-action','calendar-view');await click('data-action','calendar-tab','week');
